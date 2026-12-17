@@ -1,2 +1,8 @@
-# MTG
-Various MTG outputs
+# Magic: The Gathering card pages
+
+Static pages served with GitHub Pages. Card images load live from [Scryfall](https://scryfall.com).
+
+- `lands/` – Baldur's Gate lands wanted
+- `avatar/` – Avatar trade binder
+
+Magic: The Gathering is © Wizards of the Coast. Not affiliated with Wizards of the Coast or Scryfall.
