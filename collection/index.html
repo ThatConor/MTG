@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Magic card collection</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1f1d1a;--mute:#6b665e;--line:#d9d3c7;--acc:#2f5d8a;--on:#e4edf6;--flag:#8a4b00;--flagbg:#ffe9c7}
+@media (prefers-color-scheme:dark){:root{--bg:#17161a;--card:#222126;--ink:#ece9e3;--mute:#a8a39a;--line:#3a3841;--acc:#7fb0e0;--on:#243648;--flag:#ffd28a;--flagbg:#4a3413}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.w{max-width:1400px;margin:auto;padding:0 20px}
+header{padding:22px 0 14px}header a,footer a{color:var(--acc)}h1{font-size:28px;line-height:1.2;margin:8px 0 6px}
+header p{margin:0;color:var(--mute);max-width:70ch}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0}
+.top{display:flex;gap:10px}
+.top input{flex:1;min-width:0}
+input[type=search],select,.btn{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px}
+.btn{cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn:hover,select:hover{border-color:var(--acc)}
+.btn[aria-pressed=true]{background:var(--on);border-color:var(--acc)}
+#more{display:none}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.cols{display:flex;gap:4px}.cols .btn{width:44px;padding:0;justify-content:center}
+#set{max-width:260px}
+.status{display:flex;align-items:center;gap:14px;min-height:44px;margin-top:4px;color:var(--mute)}
+.link{border:0;background:none;color:var(--acc);text-decoration:underline;cursor:pointer;min-height:44px;padding:0 6px}
+.pip{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 3px;border-radius:10px;font-size:12px;font-weight:700;background:#cbc5bd;color:#1b1a18;border:1px solid #0004}
+.pip.W{background:#f8f1cf}.pip.U{background:#a9d3ee}.pip.B{background:#a99fa6}.pip.R{background:#f0a58c}.pip.G{background:#9bcca9}.pip.M{background:#e3c766}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;padding:16px 0 30px}
+.t{display:flex;flex-direction:column;text-align:left;padding:0;border:0;background:none;cursor:pointer;min-width:0}
+.pic{display:block;position:relative;width:100%;aspect-ratio:488/680;border-radius:4.8%/3.5%;overflow:hidden;background:var(--line)}
+.pic img{width:100%;height:100%;display:block;object-fit:cover}
+.pic.bad::after{content:"Image didn't load";position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}.pic.bad img{visibility:hidden}
+.t:hover .pic{box-shadow:0 0 0 3px var(--acc)}
+.n{font-weight:600;margin-top:8px;overflow-wrap:anywhere}.s{color:var(--mute);font-size:14px}
+.flag{display:inline-block;align-self:flex-start;background:var(--flagbg);color:var(--flag);font-size:14px;font-weight:600;border-radius:6px;padding:2px 8px;margin-top:5px}
+#msg{padding:50px 0;text-align:center;color:var(--mute)}
+dialog{width:min(900px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);overflow:auto}
+dialog::backdrop{background:#000a}
+.dh{position:sticky;top:0;z-index:1;background:var(--card);display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}.dh .sp{flex:1}
+.dg{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;padding:20px}
+.dg h2{margin:0;font-size:24px;line-height:1.2}.dg .btn{margin-top:10px}
+.cost{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}.rules{white-space:pre-line;margin:14px 0;max-width:62ch}
+.own{list-style:none;margin:8px 0 0;padding:0}
+.own button{width:100%;min-height:52px;text-align:left;background:none;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px;cursor:pointer}
+.own button:hover,.own [aria-current=true]{border-color:var(--acc)}.own [aria-current=true]{background:var(--on)}
+.own span{display:block}.own .flag{display:table}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px;padding:18px 0 40px}
+@media(max-width:700px){.w{padding:0 14px}#more{display:inline-flex}.filters{display:none}.open .filters{display:flex;max-height:60dvh;overflow:auto}
+.filters select,.filters>.btn{flex:1 1 100%;width:100%;min-width:0;max-width:none!important}.cols{flex:1 1 100%;justify-content:space-between}.cols .btn{flex:1}
+#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.dg{grid-template-columns:minmax(0,1fr);padding:16px}.dg .pic{max-width:270px;margin:auto}}
+</style></head><body>
+<div class="w"><header><a href="../">All card pages</a><h1>Magic card collection</h1>
+<p id="intro">Every Magic: The Gathering card I've scanned.</p></header></div>
+<div class="bar" id="bar"><div class="w">
+<div class="top"><input type="search" id="q" aria-label="Search cards" placeholder="Search name, card number, text or set" autocomplete="off">
+<button class="btn" id="more" aria-expanded="false" aria-controls="filters">Filters</button></div>
+<div class="filters" id="filters">
+<div class="cols" id="cols" role="group" aria-label="Colours: shows cards with every colour you pick"></div>
+<select id="type" aria-label="Type"><option value="">All types</option><option>Creature</option><option>Instant</option><option>Sorcery</option><option>Artifact</option><option>Enchantment</option><option>Planeswalker</option><option>Battle</option><option value="Land">Land (all)</option><option value="nonbasic">Land (non-basic)</option><option value="Basic">Basic land</option></select>
+<select id="rar" aria-label="Rarity"><option value="">All rarities</option><option value="c">Common</option><option value="u">Uncommon</option><option value="r">Rare</option><option value="m">Mythic</option></select>
+<select id="set" aria-label="Set"><option value="">All sets</option></select>
+<select id="fin" aria-label="Finish"><option value="">Foil and non-foil</option><option value="f">Foil or etched</option><option value="n">Non-foil</option></select>
+<select id="sort" aria-label="Sort"><option value="">Sort: name</option><option value="new">Sort: newest set</option><option value="mv">Sort: mana value</option><option value="rar">Sort: rarity</option><option value="qty">Sort: most copies</option></select>
+<button class="btn" id="free" aria-pressed="false">Hide cards in a deck</button>
+<button class="btn" id="group" aria-pressed="false">One tile per card</button>
+</div>
+<div class="status"><span id="count" role="status">Loading cards</span><button class="link" id="clear" hidden>Clear filters</button></div>
+</div></div>
+<main class="w"><div id="grid"></div><div id="msg" hidden></div><div id="end"></div></main>
+<div class="w"><footer>Card images and data from <a href="https://scryfall.com">Scryfall</a>. Magic: The Gathering is &copy; Wizards of the Coast. Not affiliated with either.</footer></div>
+<dialog id="dlg" aria-labelledby="dn"><div class="dh"><button class="btn" id="prev">Previous</button><button class="btn" id="next">Next</button><span class="sp"></span><button class="btn" id="close">Close</button></div><div class="dg" id="dbody"></div></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),RAR={c:'Common',u:'Uncommon',r:'Rare',m:'Mythic',s:'Special',b:'Bonus'},RO='mrucsb',LANG={ru:'Russian'};
+const COL={W:'White',U:'Blue',B:'Black',R:'Red',G:'Green',C:'Colourless',M:'Multicolour'};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’]/g,"'");
+const num=n=>n.toLocaleString('en-GB'),plural=(n,w)=>num(n)+' '+w+(n===1?'':'s');
+let D,P=[],view=[],shown=0,cur=-1,byCard=[];
+const picked=new Set();
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function pic(p,back,lazy){const b=el('span','pic'),i=el('img');i.alt=p.name+(back?' (back)':'');if(lazy)i.loading='lazy';i.onerror=()=>b.classList.add('bad');
+ i.src=`https://cards.scryfall.io/normal/${back?'back':'front'}/${p.id[0]}/${p.id[1]}/${p.id}.jpg`;b.append(i);return b}
+const copies=p=>{const a=[];if(p.n)a.push(p.f||p.e?p.n+' non-foil':'×'+p.n);if(p.f)a.push(p.f+' foil');if(p.e)a.push(p.e+' etched foil');return a.join(', ')};
+const flag=d=>d===2?'In a deck: ask me first':'Some copies in a deck';
+// A grouped tile is "in a deck" only when every copy is
+const deckOf=g=>g.every(p=>p.deck===2)?2:g.some(p=>p.deck)?1:0;
+
+// Card numbers: "272", "0272", "#272" and "272/281" all find number 272. Small fractions like 1/1 are power/toughness.
+const bare=n=>norm(n).replace(/^0+(?=\d)/,'');
+function term(t){const m=t.match(/^(#?)(\d+[a-z★]*)(?:\/(\d+))?$/);if(!m||m[3]&&+m[3]<50)return{t};return{t,num:bare(m[2]),only:!!(m[1]||m[3]),long:m[2].length>2}}
+const isNum=(p,x)=>x.num!=null&&(p.nb===x.num||p.nb.replace(/\D+$/,'')===x.num);
+const hit=(p,x)=>isNum(p,x)||!x.only&&(x.long?p.nn:p.hay).includes(x.t);
+function filter(){
+ const q=norm($('q').value),terms=(q.match(/"[^"]+"|\S+/g)||[]).map(t=>t.replace(/"/g,'')).filter(Boolean).map(term),numbered=terms.some(x=>x.num!=null);
+ const type=$('type').value,rar=$('rar').value,set=$('set').value,fin=$('fin').value,free=$('free').getAttribute('aria-pressed')==='true',group=$('group').getAttribute('aria-pressed')==='true';
+ const cols=[...picked];
+ let r=P.filter(p=>{
+  if(rar&&p.rar!==rar||set&&p.set[0]!==set||free&&p.deck===2)return false;
+  if(fin==='f'&&!(p.f||p.e)||fin==='n'&&!p.n)return false;
+  if(type&&!(type==='nonbasic'?p.type.includes('Land')&&!p.type.includes('Basic'):p.type.includes(type)))return false;
+  for(const c of cols)if(c==='C'?p.col:c==='M'?p.col.length<2:!p.col.includes(c))return false;
+  return terms.every(x=>hit(p,x))});
+ const s=$('sort').value,cmp={new:(a,b)=>a.set[2]<b.set[2]?1:a.set[2]>b.set[2]?-1:0,mv:(a,b)=>a.mv-b.mv,rar:(a,b)=>RO.indexOf(a.rar)-RO.indexOf(b.rar)};
+ const total=r.reduce((n,p)=>n+p.qty,0);
+ let g;if(group){const m=new Map();for(const p of r)m.has(p.c)?m.get(p.c).push(p):m.set(p.c,[p]);g=[...m.values()]}else g=r.map(p=>[p]);
+ const sum=x=>x.reduce((n,p)=>n+p.qty,0);
+ if(s==='qty')g.sort((a,b)=>sum(b)-sum(a));else if(cmp[s])g.sort((a,b)=>cmp[s](a[0],b[0]));
+ else if(numbered){const k=x=>Math.min(...x.map(p=>terms.reduce((n,y)=>n+(y.num!=null?!isNum(p,y)*4:!(p.set[0].toLowerCase()===y.t||p.nn.includes(y.t))),0)));const m=new Map(g.map(x=>[x,k(x)]));g.sort((a,b)=>m.get(a)-m.get(b))}
+ else if(q){const w=q.replace(/"/g,'').trim(),k=x=>{const n=x[0].nn;return n.startsWith(w)?0:n.includes(w)?1:2};g.sort((a,b)=>k(a)-k(b))}
+ view=g;
+ $('count').textContent=`${plural(g.length,group?'different card':'printing')}, ${num(total)} ${total===1?'copy':'copies'}`;
+ const active=q||type||rar||set||fin||free||cols.length;$('clear').hidden=!active;
+ const n=[type,rar,set,fin,free].filter(Boolean).length+cols.length;$('more').textContent=n?`Filters (${n})`:'Filters';
+ $('grid').replaceChildren();shown=0;
+ $('msg').hidden=g.length>0;if(!g.length)$('msg').textContent='No cards match. Try fewer words or clear a filter.';
+ more();save()}
+function more(){
+ if(shown>=view.length)return;
+ const f=document.createDocumentFragment(),to=Math.min(shown+60,view.length);
+ for(let i=shown;i<to;i++){const g=view[i],p=g[0],b=el('button','t');b.dataset.i=i;b.append(pic(p,false,true),el('span','n',p.name));
+  if(p.printed)b.append(el('span','s','Printed as '+p.printed));
+  b.append(el('span','s',g.length>1?`${g.length} printings, ×${g.reduce((n,x)=>n+x.qty,0)}`:`${p.set[1]} #${p.num}`));
+  if(g.length===1)b.append(el('span','s',copies(p)+(p.lang?', '+(LANG[p.lang]||p.lang):'')));
+  const d=deckOf(g);if(d)b.append(el('span','flag',flag(d)));f.append(b)}
+ $('grid').append(f);shown=to;
+ // keep filling when the first batch doesn't reach the bottom of a tall window
+ requestAnimationFrame(()=>{if($('end').getBoundingClientRect().top<innerHeight+800)more()})}
+function cost(s){const w=el('div','cost');for(const part of s.split(/(\{[^}]+\}|\/\/)/)){if(part==='//'){w.append(' // ');continue}const m=part.match(/^\{(.+)\}$/);if(m){const cs=m[1].match(/[WUBRG]/);w.append(el('span','pip '+(cs?cs[0]:''),m[1]))}}return w}
+function open(i,p){
+ cur=i;p=p||view[i][0];const l=el('div'),r=el('div'),img=pic(p);l.append(img);
+ if(p.back){let b=false;const t=el('button','btn','Show other side');t.onclick=()=>{b=!b;l.querySelector('.pic').replaceWith(pic(p,b))};l.append(t)}
+ const h=el('h2','',p.name);h.id='dn';r.append(h);if(p.printed)r.append(el('div','s',`Printed as ${p.printed}, a variant of ${p.name}`));
+ if(p.cost)r.append(cost(p.cost));r.append(el('div','',p.type+(p.pt?'  '+p.pt:'')));
+ if(p.text)r.append(el('div','rules',p.text.replace(/\n\/\/\n/g,'\n\n')));
+ const own=byCard[p.c];r.append(el('strong','',own.length>1?`${own.length} printings in the collection`:'In the collection'));
+ const u=el('ul','own');for(const o of own){const li=el('li'),b=el('button');if(o===p)b.setAttribute('aria-current','true');
+  b.append(el('span','',`${o.set[1]} (${o.set[0]}) #${o.num}`),el('span','s',`${RAR[o.rar]||''}, ${copies(o)}${o.lang?', '+(LANG[o.lang]||o.lang):''}`));
+  if(o.deck)b.append(el('span','flag',flag(o.deck)));b.onclick=()=>{open(cur,o);$('dbody').querySelector('[aria-current]').focus()};li.append(b);u.append(li)}
+ r.append(u);const a=el('a','','View on Scryfall');a.href=`https://scryfall.com/card/${p.set[0].toLowerCase()}/${encodeURIComponent(p.num)}`;a.style.color='var(--acc)';r.append(a);
+ $('dbody').replaceChildren(l,r);$('prev').disabled=i<=0;$('next').disabled=i>=view.length-1;
+ if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0}
+const step=d=>{if(cur+d>=0&&cur+d<view.length)open(cur+d)};
+const SEL=['type','rar','set','fin','sort'],TOG=['free','group'];
+function save(){const h=new URLSearchParams();if($('q').value)h.set('q',$('q').value);for(const s of SEL)if($(s).value)h.set(s,$(s).value);if(picked.size)h.set('col',[...picked].join(''));for(const t of TOG)if($(t).getAttribute('aria-pressed')==='true')h.set(t,1);
+ history.replaceState(null,'',h.size?'#'+h:location.pathname+location.search)}
+function load(){const h=new URLSearchParams(location.hash.slice(1));$('q').value=h.get('q')||'';for(const s of SEL){$(s).value=h.get(s)||'';if($(s).selectedIndex<0)$(s).value=''}picked.clear();for(const c of h.get('col')||'')if(COL[c])picked.add(c);for(const t of TOG)$(t).setAttribute('aria-pressed',h.has(t));paint()}
+const paint=()=>{for(const b of $('cols').children)b.setAttribute('aria-pressed',picked.has(b.dataset.c))};
+const toTop=()=>{const y=$('bar').parentElement===document.body?document.querySelector('header').offsetHeight:0;if(scrollY>y)scrollTo(0,y)};
+const change=()=>{toTop();filter()};
+for(const c in COL){const b=el('button','btn');b.dataset.c=c;b.title=b.ariaLabel=COL[c];b.append(el('span','pip '+c,c));b.onclick=()=>{picked.has(c)?picked.delete(c):picked.add(c);if(c==='C'&&picked.has(c)){picked.clear();picked.add(c)}else if(c!=='C')picked.delete('C');paint();change()};$('cols').append(b)}
+let timer;$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(change,120)};
+for(const s of SEL)$(s).onchange=change;
+for(const t of TOG)$(t).onclick=()=>{$(t).setAttribute('aria-pressed',$(t).getAttribute('aria-pressed')!=='true');change()};
+$('clear').onclick=()=>{$('q').value='';for(const s of SEL)if(s!=='sort')$(s).value='';picked.clear();$('free').setAttribute('aria-pressed',false);paint();change();$('q').focus()};
+$('more').onclick=()=>{const o=$('bar').classList.toggle('open');$('more').setAttribute('aria-expanded',o)};
+$('grid').onclick=e=>{const b=e.target.closest('.t');if(b)open(+b.dataset.i)};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('close').onclick=()=>$('dlg').close();
+$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
+$('dlg').onkeydown=e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)};
+addEventListener('hashchange',()=>{load();filter()});
+fetch('data.json').then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(d=>{D=d;
+ for(const x of d.prints){const c=d.cards[x[1]],s=d.sets[x[2]];const p={id:x[0],c:x[1],set:s,num:x[3],rar:x[4],n:x[5],f:x[6],e:x[7],qty:x[5]+x[6]+x[7],deck:x[8],back:x[9],printed:x[10],lang:x[11],name:c[0],cost:c[1],type:c[2],col:c[3],mv:c[4],text:c[5],pt:c[6]};
+  p.nn=norm(p.name);p.nb=bare(p.num);p.hay=[p.nn,norm(p.printed),norm(p.type),norm(p.text),norm(s[1]),s[0].toLowerCase()].join('\n');P.push(p);(byCard[p.c]=byCard[p.c]||[]).push(p)}
+ for(const s of [...d.sets].sort((a,b)=>a[1].localeCompare(b[1]))){const o=el('option','',`${s[1]} (${s[0]})`);o.value=s[0];$('set').append(o)}
+ const day=new Date(d.updated+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+ $('intro').textContent=`All ${num(P.reduce((n,p)=>n+p.qty,0))} Magic: The Gathering cards I've scanned, as of ${day}. If a card is marked as in a deck, ask me before you go looking for it.`;
+ load();filter();new IntersectionObserver(e=>{if(e[0].isIntersecting)more()},{rootMargin:'800px'}).observe($('end'))
+}).catch(()=>{$('count').textContent='';$('msg').hidden=false;$('msg').textContent="The card list didn't load. Check your connection and refresh the page."});
+</script></body></html>
