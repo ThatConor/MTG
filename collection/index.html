@@ -57,12 +57,12 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px;padding
 <button class="btn" id="more" aria-expanded="false" aria-controls="filters">Filters</button></div>
 <div class="filters" id="filters">
 <div class="cols" id="cols" role="group" aria-label="Colours: shows cards with every colour you pick"></div>
+<select id="use" aria-label="Availability"><option value="">Free or in a deck</option><option value="free">Free for use</option><option value="deck">Already in a deck</option></select>
 <select id="type" aria-label="Type"><option value="">All types</option><option>Creature</option><option>Instant</option><option>Sorcery</option><option>Artifact</option><option>Enchantment</option><option>Planeswalker</option><option>Battle</option><option value="Land">Land (all)</option><option value="nonbasic">Land (non-basic)</option><option value="Basic">Basic land</option></select>
 <select id="rar" aria-label="Rarity"><option value="">All rarities</option><option value="c">Common</option><option value="u">Uncommon</option><option value="r">Rare</option><option value="m">Mythic</option></select>
 <select id="set" aria-label="Set"><option value="">All sets</option></select>
 <select id="fin" aria-label="Finish"><option value="">Foil and non-foil</option><option value="f">Foil or etched</option><option value="n">Non-foil</option></select>
 <select id="sort" aria-label="Sort"><option value="">Sort: name</option><option value="new">Sort: newest set</option><option value="mv">Sort: mana value</option><option value="rar">Sort: rarity</option><option value="qty">Sort: most copies</option></select>
-<button class="btn" id="free" aria-pressed="false">Hide cards in a deck</button>
 <button class="btn" id="group" aria-pressed="false">One tile per card</button>
 </div>
 <div class="status"><span id="count" role="status">Loading cards</span><button class="link" id="clear" hidden>Clear filters</button></div>
@@ -82,7 +82,7 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 function pic(p,back,lazy){const b=el('span','pic'),i=el('img');i.alt=p.name+(back?' (back)':'');if(lazy)i.loading='lazy';i.onerror=()=>b.classList.add('bad');
  i.src=`https://cards.scryfall.io/normal/${back?'back':'front'}/${p.id[0]}/${p.id[1]}/${p.id}.jpg`;b.append(i);return b}
 const copies=p=>{const a=[];if(p.n)a.push(p.f||p.e?p.n+' non-foil':'×'+p.n);if(p.f)a.push(p.f+' foil');if(p.e)a.push(p.e+' etched foil');return a.join(', ')};
-const flag=d=>d===2?'In a deck: ask me first':'Some copies in a deck';
+const flag=d=>d===2?'In a deck: ask me first':'Some copies in a deck, some free';
 // A grouped tile is "in a deck" only when every copy is
 const deckOf=g=>g.every(p=>p.deck===2)?2:g.some(p=>p.deck)?1:0;
 
@@ -93,10 +93,10 @@ const isNum=(p,x)=>x.num!=null&&(p.nb===x.num||p.nb.replace(/\D+$/,'')===x.num);
 const hit=(p,x)=>isNum(p,x)||!x.only&&(x.long?p.nn:p.hay).includes(x.t);
 function filter(){
  const q=norm($('q').value),terms=(q.match(/"[^"]+"|\S+/g)||[]).map(t=>t.replace(/"/g,'')).filter(Boolean).map(term),numbered=terms.some(x=>x.num!=null);
- const type=$('type').value,rar=$('rar').value,set=$('set').value,fin=$('fin').value,free=$('free').getAttribute('aria-pressed')==='true',group=$('group').getAttribute('aria-pressed')==='true';
+ const type=$('type').value,rar=$('rar').value,set=$('set').value,fin=$('fin').value,use=$('use').value,group=$('group').getAttribute('aria-pressed')==='true';
  const cols=[...picked];
  let r=P.filter(p=>{
-  if(rar&&p.rar!==rar||set&&p.set[0]!==set||free&&p.deck===2)return false;
+  if(rar&&p.rar!==rar||set&&p.set[0]!==set||use==='free'&&p.deck===2||use==='deck'&&!p.deck)return false;
   if(fin==='f'&&!(p.f||p.e)||fin==='n'&&!p.n)return false;
   if(type&&!(type==='nonbasic'?p.type.includes('Land')&&!p.type.includes('Basic'):p.type.includes(type)))return false;
   for(const c of cols)if(c==='C'?p.col:c==='M'?p.col.length<2:!p.col.includes(c))return false;
@@ -109,9 +109,9 @@ function filter(){
  else if(numbered){const k=x=>Math.min(...x.map(p=>terms.reduce((n,y)=>n+(y.num!=null?!isNum(p,y)*4:!(p.set[0].toLowerCase()===y.t||p.nn.includes(y.t))),0)));const m=new Map(g.map(x=>[x,k(x)]));g.sort((a,b)=>m.get(a)-m.get(b))}
  else if(q){const w=q.replace(/"/g,'').trim(),k=x=>{const n=x[0].nn;return n.startsWith(w)?0:n.includes(w)?1:2};g.sort((a,b)=>k(a)-k(b))}
  view=g;
- $('count').textContent=`${plural(g.length,group?'different card':'printing')}, ${num(total)} ${total===1?'copy':'copies'}`;
- const active=q||type||rar||set||fin||free||cols.length;$('clear').hidden=!active;
- const n=[type,rar,set,fin,free].filter(Boolean).length+cols.length;$('more').textContent=n?`Filters (${n})`:'Filters';
+ $('count').textContent=plural(g.length,group?'different card':'printing')+(use?'':`, ${num(total)} ${total===1?'copy':'copies'}`);
+ const active=q||type||rar||set||fin||use||cols.length;$('clear').hidden=!active;
+ const n=[type,rar,set,fin,use].filter(Boolean).length+cols.length;$('more').textContent=n?`Filters (${n})`:'Filters';
  $('grid').replaceChildren();shown=0;
  $('msg').hidden=g.length>0;if(!g.length)$('msg').textContent='No cards match. Try fewer words or clear a filter.';
  more();save()}
@@ -141,7 +141,7 @@ function open(i,p){
  $('dbody').replaceChildren(l,r);$('prev').disabled=i<=0;$('next').disabled=i>=view.length-1;
  if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0}
 const step=d=>{if(cur+d>=0&&cur+d<view.length)open(cur+d)};
-const SEL=['type','rar','set','fin','sort'],TOG=['free','group'];
+const SEL=['use','type','rar','set','fin','sort'],TOG=['group'];
 function save(){const h=new URLSearchParams();if($('q').value)h.set('q',$('q').value);for(const s of SEL)if($(s).value)h.set(s,$(s).value);if(picked.size)h.set('col',[...picked].join(''));for(const t of TOG)if($(t).getAttribute('aria-pressed')==='true')h.set(t,1);
  history.replaceState(null,'',h.size?'#'+h:location.pathname+location.search)}
 function load(){const h=new URLSearchParams(location.hash.slice(1));$('q').value=h.get('q')||'';for(const s of SEL){$(s).value=h.get(s)||'';if($(s).selectedIndex<0)$(s).value=''}picked.clear();for(const c of h.get('col')||'')if(COL[c])picked.add(c);for(const t of TOG)$(t).setAttribute('aria-pressed',h.has(t));paint()}
@@ -152,7 +152,7 @@ for(const c in COL){const b=el('button','btn');b.dataset.c=c;b.title=b.ariaLabel
 let timer;$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(change,120)};
 for(const s of SEL)$(s).onchange=change;
 for(const t of TOG)$(t).onclick=()=>{$(t).setAttribute('aria-pressed',$(t).getAttribute('aria-pressed')!=='true');change()};
-$('clear').onclick=()=>{$('q').value='';for(const s of SEL)if(s!=='sort')$(s).value='';picked.clear();$('free').setAttribute('aria-pressed',false);paint();change();$('q').focus()};
+$('clear').onclick=()=>{$('q').value='';for(const s of SEL)if(s!=='sort')$(s).value='';picked.clear();paint();change();$('q').focus()};
 $('more').onclick=()=>{const o=$('bar').classList.toggle('open');$('more').setAttribute('aria-expanded',o)};
 $('grid').onclick=e=>{const b=e.target.closest('.t');if(b)open(+b.dataset.i)};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('close').onclick=()=>$('dlg').close();
