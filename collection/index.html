@@ -57,7 +57,7 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px;padding
 <button class="btn" id="more" aria-expanded="false" aria-controls="filters">Filters</button></div>
 <div class="filters" id="filters">
 <div class="cols" id="cols" role="group" aria-label="Colours: shows cards with every colour you pick"></div>
-<select id="use" aria-label="Availability"><option value="">Free or in a deck</option><option value="free">Free for use</option><option value="deck">Already in a deck</option></select>
+<select id="use" aria-label="Availability"><option value="">Any availability</option><option value="free">Free for use</option><option value="deck">Already in a deck</option><option value="loan">On loan</option></select>
 <select id="type" aria-label="Type"><option value="">All types</option><option>Creature</option><option>Instant</option><option>Sorcery</option><option>Artifact</option><option>Enchantment</option><option>Planeswalker</option><option>Battle</option><option value="Land">Land (all)</option><option value="nonbasic">Land (non-basic)</option><option value="Basic">Basic land</option></select>
 <select id="rar" aria-label="Rarity"><option value="">All rarities</option><option value="c">Common</option><option value="u">Uncommon</option><option value="r">Rare</option><option value="m">Mythic</option></select>
 <select id="set" aria-label="Set"><option value="">All sets</option></select>
@@ -82,9 +82,9 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 function pic(p,back,lazy){const b=el('span','pic'),i=el('img');i.alt=p.name+(back?' (back)':'');if(lazy)i.loading='lazy';i.onerror=()=>b.classList.add('bad');
  i.src=`https://cards.scryfall.io/normal/${back?'back':'front'}/${p.id[0]}/${p.id[1]}/${p.id}.jpg`;b.append(i);return b}
 const copies=p=>{const a=[];if(p.n)a.push(p.f||p.e?p.n+' non-foil':'×'+p.n);if(p.f)a.push(p.f+' foil');if(p.e)a.push(p.e+' etched foil');return a.join(', ')};
-const flag=d=>d===2?'In a deck: ask me first':'Some copies in a deck, some free';
-// A grouped tile is "in a deck" only when every copy is
-const deckOf=g=>g.every(p=>p.deck===2)?2:g.some(p=>p.deck)?1:0;
+const flags=(deck,loan,free)=>[deck===2?'In a deck: ask me first':deck?'Some copies in a deck'+(free?', some free':': ask me first'):'',loan===2?'On loan':loan?'Some copies on loan':''].filter(Boolean).map(t=>el('span','flag',t));
+// A grouped tile is fully in a deck (or on loan) only when every printing is
+const all=(g,k)=>g.every(p=>p[k]===2)?2:g.some(p=>p[k])?1:0;
 
 // Card numbers: "272", "0272", "#272" and "272/281" all find number 272. Small fractions like 1/1 are power/toughness.
 const bare=n=>norm(n).replace(/^0+(?=\d)/,'');
@@ -96,7 +96,7 @@ function filter(){
  const type=$('type').value,rar=$('rar').value,set=$('set').value,fin=$('fin').value,use=$('use').value,group=$('group').getAttribute('aria-pressed')==='true';
  const cols=[...picked];
  let r=P.filter(p=>{
-  if(rar&&p.rar!==rar||set&&p.set[0]!==set||use==='free'&&p.deck===2||use==='deck'&&!p.deck)return false;
+  if(rar&&p.rar!==rar||set&&p.set[0]!==set||use==='free'&&!p.free||use==='deck'&&!p.deck||use==='loan'&&!p.loan)return false;
   if(fin==='f'&&!(p.f||p.e)||fin==='n'&&!p.n)return false;
   if(type&&!(type==='nonbasic'?p.type.includes('Land')&&!p.type.includes('Basic'):p.type.includes(type)))return false;
   for(const c of cols)if(c==='C'?p.col:c==='M'?p.col.length<2:!p.col.includes(c))return false;
@@ -122,7 +122,7 @@ function more(){
   if(p.printed)b.append(el('span','s','Printed as '+p.printed));
   b.append(el('span','s',g.length>1?`${g.length} printings, ×${g.reduce((n,x)=>n+x.qty,0)}`:`${p.set[1]} #${p.num}`));
   if(g.length===1)b.append(el('span','s',copies(p)+(p.lang?', '+(LANG[p.lang]||p.lang):'')));
-  const d=deckOf(g);if(d)b.append(el('span','flag',flag(d)));f.append(b)}
+  b.append(...flags(all(g,'deck'),all(g,'loan'),g.some(p=>p.free)));f.append(b)}
  $('grid').append(f);shown=to;
  // keep filling when the first batch doesn't reach the bottom of a tall window
  requestAnimationFrame(()=>{if($('end').getBoundingClientRect().top<innerHeight+800)more()})}
@@ -136,7 +136,7 @@ function open(i,p){
  const own=byCard[p.c];r.append(el('strong','',own.length>1?`${own.length} printings in the collection`:'In the collection'));
  const u=el('ul','own');for(const o of own){const li=el('li'),b=el('button');if(o===p)b.setAttribute('aria-current','true');
   b.append(el('span','',`${o.set[1]} (${o.set[0]}) #${o.num}`),el('span','s',`${RAR[o.rar]||''}, ${copies(o)}${o.lang?', '+(LANG[o.lang]||o.lang):''}`));
-  if(o.deck)b.append(el('span','flag',flag(o.deck)));b.onclick=()=>{open(cur,o);$('dbody').querySelector('[aria-current]').focus()};li.append(b);u.append(li)}
+  b.append(...flags(o.deck,o.loan,o.free));b.onclick=()=>{open(cur,o);$('dbody').querySelector('[aria-current]').focus()};li.append(b);u.append(li)}
  r.append(u);const a=el('a','','View on Scryfall');a.href=`https://scryfall.com/card/${p.set[0].toLowerCase()}/${encodeURIComponent(p.num)}`;a.style.color='var(--acc)';r.append(a);
  $('dbody').replaceChildren(l,r);$('prev').disabled=i<=0;$('next').disabled=i>=view.length-1;
  if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0}
@@ -160,11 +160,11 @@ $('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 $('dlg').onkeydown=e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)};
 addEventListener('hashchange',()=>{load();filter()});
 fetch('data.json').then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(d=>{D=d;
- for(const x of d.prints){const c=d.cards[x[1]],s=d.sets[x[2]];const p={id:x[0],c:x[1],set:s,num:x[3],rar:x[4],n:x[5],f:x[6],e:x[7],qty:x[5]+x[6]+x[7],deck:x[8],back:x[9],printed:x[10],lang:x[11],name:c[0],cost:c[1],type:c[2],col:c[3],mv:c[4],text:c[5],pt:c[6]};
+ for(const x of d.prints){const c=d.cards[x[1]],s=d.sets[x[2]];const p={id:x[0],c:x[1],set:s,num:x[3],rar:x[4],n:x[5],f:x[6],e:x[7],qty:x[5]+x[6]+x[7],deck:x[8],back:x[9],printed:x[10],lang:x[11],loan:x[12],free:x[13],name:c[0],cost:c[1],type:c[2],col:c[3],mv:c[4],text:c[5],pt:c[6]};
   p.nn=norm(p.name);p.nb=bare(p.num);p.hay=[p.nn,norm(p.printed),norm(p.type),norm(p.text),norm(s[1]),s[0].toLowerCase()].join('\n');P.push(p);(byCard[p.c]=byCard[p.c]||[]).push(p)}
  for(const s of [...d.sets].sort((a,b)=>a[1].localeCompare(b[1]))){const o=el('option','',`${s[1]} (${s[0]})`);o.value=s[0];$('set').append(o)}
  const day=new Date(d.updated+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
- $('intro').textContent=`All ${num(P.reduce((n,p)=>n+p.qty,0))} Magic: The Gathering cards I've scanned, as of ${day}. If a card is marked as in a deck, ask me before you go looking for it.`;
+ $('intro').textContent=`All ${num(P.reduce((n,p)=>n+p.qty,0))} Magic: The Gathering cards I've scanned, as of ${day}. If a card is marked as in a deck, ask me before you go looking for it. Cards on loan aren't here right now.`;
  load();filter();new IntersectionObserver(e=>{if(e[0].isIntersecting)more()},{rootMargin:'800px'}).observe($('end'))
 }).catch(()=>{$('count').textContent='';$('msg').hidden=false;$('msg').textContent="The card list didn't load. Check your connection and refresh the page."});
 </script></body></html>
