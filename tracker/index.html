@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Commander damage tracker</title>
-<meta name="claude:search" content="A phone-first tracker for one player's side of a Commander game of Magic: The Gathering. Enter up to four opponents, then tap to record commander damage, other damage, poison, tokens they gave you, commander tax they caused and other effects. Life total, undo and full history. Also known as a life counter or EDH damage tracker.">
+<meta name="claude:search" content="A phone-first tracker for one player's side of a Commander game of Magic: The Gathering. Enter up to four opponents, then tap to record commander damage, other damage, poison, tokens they gave you, commander tax they caused and other effects. Life total, undo and full history. The live game is kept between visits, and finished games go into a record that ranks opponents on a vengeance list. Also known as a life counter or EDH damage tracker.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#17161a);--card:light-dark(#fff,#222126);--ink:light-dark(#1f1d1a,#ece9e3);--mute:light-dark(#625d55,#aaa59c);--line:light-dark(#d9d3c7,#3f3d47);--acc:light-dark(#2f5d8a,#7fb0e0);--bad:light-dark(#b3261e,#ff9a8f);--badbg:light-dark(#fde4e1,#4d1f1c);--top:light-dark(#24313f,#0e1319)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -55,9 +55,19 @@ li>span{flex:1;overflow-wrap:anywhere}li button{min-width:44px;min-height:44px}
 .foot{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.foot button{flex:1 1 140px}
 .sure{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--bad);border-radius:12px;padding:12px}.sure p{margin:0;flex:1 1 100%}
 #hist{margin:0 0 40px}#hist h2{margin-top:22px}time{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+#rec{max-width:640px;padding-bottom:50px}#rec h2{margin:26px 0 4px}#rec .foot{margin:14px 0}
+#rec ol{list-style:none;margin:8px 0;padding:0}#rec ol li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;align-items:baseline}
+#rec ol i{font:700 22px/1 system-ui,sans-serif;color:var(--mute)}#rec ol b{font-size:18px;overflow-wrap:anywhere}#rec ol strong{font-size:22px;font-variant-numeric:tabular-nums}
+#rec ol .bar{grid-column:2/-1;height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar u{display:block;height:100%;background:light-dark(#a5371f,#e0705a)}
+#rec ol small{grid-column:2/-1;font-size:14px;color:var(--mute)}
+.g{border-top:1px solid var(--line);padding:12px 0}.g .hd{display:flex;gap:10px;align-items:center;justify-content:space-between}.g p{margin:2px 0;font-size:15px;overflow-wrap:anywhere}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;display:flex;align-items:center;justify-content:space-between;gap:10px}.box p{margin:0}
+.end{flex:1 1 100%;border:1px solid var(--acc);border-radius:12px;padding:12px;background:var(--card);display:grid;gap:10px}.end p{margin:0;font-weight:600}.end [aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#10202f);font-weight:700}
+.rank{margin:0 0 4px;font-size:14px;font-weight:600;color:var(--bad)}
 @media(max-height:520px){#me{position:static}}
 </style></head><body>
 <main id="setup" hidden></main>
+<main id="rec" hidden></main>
 <div id="game" hidden>
 <div id="me"><div class="in"></div></div>
 <main><div id="cards"></div><div id="foot" class="foot"></div><section id="hist"></section></main>
@@ -70,8 +80,22 @@ const TOK=['Treasure','Clue','Food','Blood','Goblin','Zombie','Soldier','Spirit'
 const FX=['Goaded my creature','Stole my permanent','Destroyed my permanent','Countered my spell','Made me discard','Milled me','Put a curse on me'];
 const blank=()=>({players:[0,1,2,3].map(()=>({name:'',two:false})),mine:false,start:40,on:false,ev:[],next:1});
 let S=blank(),open=null,draft={q:1,t:''},burst=null,note=null,timer=0,editing=false,form=null,picking=false,sure=false,formErr='',canSave=true;
+let view='',ending=null,last=null,msg='',delId=null,recErr='';
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.ev)&&x.players?.length===4)S=x}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false}};
+
+// finished games: kept apart from the live game, re-read before each change so two open tabs don't overwrite each other
+const RKEY='commander-tracker-record-v1',num=x=>Number.isFinite(+x)?Math.max(0,Math.round(+x)):0,str=x=>typeof x==='string'?x.slice(0,24):'';
+const clean=a=>(Array.isArray(a)?a:[]).filter(g=>g&&Array.isArray(g.players)&&Number.isFinite(g.id)).map(g=>({id:g.id,start:num(g.start),life:Math.round(+g.life)||0,winner:str(g.winner),won:!!g.won,killer:str(g.killer),
+  players:g.players.slice(0,4).filter(p=>p&&str(p.name)).map(p=>({name:str(p.name),cmd:num(p.cmd),dmg:num(p.dmg),poi:num(p.poi),tax:num(p.tax),tok:num(p.tok),fx:num(p.fx)}))}));
+const readRec=()=>{try{return clean(JSON.parse(localStorage.getItem(RKEY)))}catch(e){return []}};
+const writeRec=a=>{try{localStorage.setItem(RKEY,JSON.stringify(a.sort((x,y)=>y.id-x.id)));return true}catch(e){return false}};
+const id=n=>n.trim().toLowerCase();
+const pts=(p,g)=>p.cmd+p.dmg+2*p.poi+5*p.tax+2*p.fx+(g.killer&&id(g.killer)===id(p.name)?20:0);
+function ranking(){const m=new Map();for(const g of readRec())for(const p of g.players){const k=id(p.name),x=m.get(k)||{name:p.name,pts:0,games:0,dmg:0,tax:0,poi:0,fx:0,tok:0,kills:0};
+  x.pts+=pts(p,g);x.games++;x.dmg+=p.cmd+p.dmg;for(const f of ['tax','poi','fx','tok'])x[f]+=p[f];if(g.killer&&id(g.killer)===k)x.kills++;m.set(k,x)}
+  return [...m.values()].sort((a,b)=>b.pts-a.pts||b.pts/b.games-a.pts/a.games)}
+const times=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
 const sum=(k,p,c)=>S.ev.reduce((a,e)=>a+(e.k===k&&(p==null||e.p===p)&&(c==null||(e.c||0)===c)?e.n:0),0);
 const life=()=>S.start+sum('life')-sum('cmd')-sum('dmg');
@@ -108,9 +132,11 @@ function panel(p){
   <div class="chips">${(tok?TOK:FX).map(x=>`<button type="button" data-a="chip" data-p="${p}" data-t="${x}">${x}</button>`).join('')}</div>
   <div class="add"><input type="text" id="txt" maxlength="80" autocomplete="off" aria-label="${tok?'Token name':'What happened'}" placeholder="${tok?'Other token':'Something else'}" value="${esc(draft.t)}"><button class="go">Add</button></div></form>`}
 
+let ranks=[];
 function card(p){
   const two=twoOf(p),t=sum('tax',p),tot=sum('cmd',p)+sum('dmg',p),x=(w,l)=>`<button id="${w}${p}" data-a="open" data-w="${w}" data-p="${p}" aria-expanded="${open?.p===p&&open.w===w}">${l}</button>`;
-  return `<section class="p c${p}"><header><h2>${esc(nm(p))}</h2><span>${tot} damage in total</span></header><div class="b">
+  const rk=ranks.findIndex(x=>id(x.name)===id(nm(p)));
+  return `<section class="p c${p}"><header><h2>${esc(nm(p))}</h2><span>${tot} damage in total</span></header><div class="b">${rk>=0&&ranks[rk].pts?`<p class="rank">Number ${rk+1} on the vengeance list</p>`:''}
   ${row('cmd',p,0,two?'Commander 1':'Commander',21)}${two?row('cmd',p,1,'Commander 2',21):''}${row('dmg',p,0,'Other damage')}${row('poi',p,0,'Poison',10)}
   <div class="acts">${x('tok','Gave me tokens')}${x('tax','Raised my tax')}${x('fx','Something else')}</div>
   ${note?.p===p?`<p class="ok" role="status">${esc(note.t)}</p>`:''}${panel(p)}
@@ -129,8 +155,8 @@ function reasons(){const r=[];if(life()<=0)r.push('my life is '+life());
 function draw(){
   save();
   const f=document.activeElement?.id;
-  const setup=!S.on||editing;$('#setup').hidden=!setup;$('#game').hidden=setup;
-  if(setup)drawSetup();else{
+  const setup=!S.on||editing;$('#setup').hidden=!setup||!!view;$('#game').hidden=setup||!!view;$('#rec').hidden=!view;
+  if(view)drawRec();else if(setup)drawSetup();else{ranks=ranking();
     const h=hit('life',-1,0),why=reasons(),lb=(n,t)=>`<button id="life${n}" data-a="bump" data-k="life" data-p="-1" data-c="0" data-n="${n}" aria-label="${n<0?'Lose':'Gain'} ${Math.abs(n)} life">${t}</button>`;
     const poi=sum('poi'),last=S.ev.at(-1);
     $('#me .in').innerHTML=`<div class="life">${lb(-5,'−5')}${lb(-1,'−1')}<div class="big"><span>${h?h+' just now':'My life'}</span><b>${life()}</b></div>${lb(1,'+1')}${lb(5,'+5')}</div>
@@ -139,21 +165,40 @@ function draw(){
     ${picking?`<div class="who"><p>Who sent my commander back to the command zone? Each time adds 2 to its next cast.</p>${[...live(),-1].map(p=>twoMine()?[0,1].map(c=>`<button data-a="tax" data-p="${p}" data-c="${c}">${esc(nm(p))}: commander ${c+1}</button>`).join(''):`<button data-a="tax" data-p="${p}" data-c="0">${esc(nm(p))}</button>`).join('')}</div>`:''}
     ${why.length?`<div class="lose" role="status">I'm out: ${esc(why.join(', '))}</div>`:''}`;
     $('#cards').innerHTML=live().map(card).join('');
-    $('#foot').innerHTML=`${canSave?'':'<p class="err">This browser is not saving the game, so keep this page open.</p>'}<button data-a="edit">Edit players</button><button data-a="new">New game</button>${sure?`<div class="sure"><p>Clear this game's damage and history? Player names stay.</p><button data-a="newyes">Clear and start again</button><button data-a="newno">Keep playing</button></div>`:''}`;
+    $('#foot').innerHTML=`${canSave?'':'<p class="err">This browser is not saving the game, so keep this page open.</p>'}<button class="go" id="end" data-a="end" aria-expanded="${!!ending}">End game</button><button id="wipe" data-a="new" aria-expanded="${sure}">Wipe game</button>
+    ${ending?`<div class="end"><p>Who won?</p><div class="chips">${pickBtns('winner',[[-1,'Me'],...live().map(p=>[p,nm(p)]),[-2,'Nobody']])}</div>${ending.winner===-1?'':`<p>Who knocked me out?</p><div class="chips">${pickBtns('killer',[...live().map(p=>[p,nm(p)]),[-2,'Nobody']])}</div>`}<button class="go" data-a="endyes">Save to past games</button><button data-a="endno">Keep playing</button>${recErr?`<span class="err" role="alert">${esc(recErr)}</span>`:''}</div>`:''}
+    ${sure?`<div class="sure"><p>Wipe this game without saving it? Player names stay.</p><button data-a="newyes">Wipe it</button><button data-a="newno">Keep playing</button></div>`:''}
+    <button data-a="edit">Edit players</button><button data-a="rec">Vengeance list</button>${canSave?'<span class="mute" style="flex:1 1 100%;font-size:14px">This game is saved on this device as you play, so you can close the page and come back.</span>':''}`;
     $('#hist').innerHTML=`<h2>History</h2>${S.ev.length?`<ul>${[...S.ev].reverse().map(e=>`<li><time>${new Date(e.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time><span><b>${esc(nm(e.p))}</b>: ${esc(desc(e))}</span><button data-a="del" data-id="${e.id}" aria-label="Delete this entry">Delete</button></li>`).join('')}</ul>`:'<p class="mute">Nothing yet. Everything you tap is listed here.</p>'}`;
   }
   if(f)document.getElementById(f)?.focus({preventScroll:true});
 }
+const pickBtns=(f,l)=>l.map(([v,t])=>`<button id="${f}${v}" data-a="choose" data-f="${f}" data-v="${v}" aria-pressed="${ending[f]===v}">${esc(t)}</button>`).join('');
+const undoBox=()=>msg?`<div class="box" role="status"><p>${esc(msg)}</p>${last?'<button data-a="back2">Undo</button>':''}</div>`:'';
+function drawRec(){
+  const R=readRec(),L=ranking(),top=Math.max(1,L[0]?.pts||0);
+  $('#rec').innerHTML=`<h1>Vengeance list</h1>${undoBox()}<div class="foot"><button class="go" data-a="close">${S.on?'Back to the game':'Start a game'}</button></div>
+  ${L.length?`<ol>${L.map((x,i)=>`<li><i>${i+1}</i><b>${esc(x.name)}</b><strong>${x.pts}</strong><div class="bar"><u style="width:${100*x.pts/top}%"></u></div>
+    <small>${[times(x.games,'game'),x.dmg+' damage',x.kills&&`knocked me out ${x.kills===1?'once':x.kills+' times'}`,x.tax&&`raised my tax ${x.tax===1?'once':x.tax+' times'}`,x.poi&&x.poi+' poison',x.fx&&times(x.fx,'other offence'),x.tok&&times(x.tok,'token')+' given',`${Math.round(x.pts/x.games)} points a game`].filter(Boolean).join(', ')}</small></li>`).join('')}</ol>
+  <p class="mute">Points: 1 per damage, 2 per poison, 5 each time they raised my tax, 2 per other offence and 20 for knocking me out. Tokens don't score.</p>`:'<p class="mute">No finished games yet. Tap End game during a game to save it here.</p>'}
+  <h2>Past games</h2>${R.map(g=>`<div class="g"><div class="hd"><b>${new Date(g.id).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})}: ${g.won?'I won':g.winner?esc(g.winner)+' won':'no winner'}</b><button id="d${g.id}" data-a="ask" data-id="${g.id}">Delete</button></div>
+    ${delId===g.id?`<div class="sure"><p>Delete this game from the record?</p><button data-a="delrec" data-id="${g.id}">Delete it</button><button data-a="ask" data-id="0">Keep it</button></div>`:''}
+    <p>I finished on ${g.life} life${g.killer?`, knocked out by ${esc(g.killer)}`:''}.</p>${g.players.map(p=>`<p><b>${esc(p.name)}</b>: ${p.cmd} commander damage, ${p.dmg} other${p.poi?`, ${p.poi} poison`:''}${p.tax?`, tax +${2*p.tax}`:''}${p.tok?`, ${times(p.tok,'token')} given`:''}${p.fx?`, ${times(p.fx,'other offence')}`:''}</p>`).join('')}</div>`).join('')||'<p class="mute">None saved.</p>'}
+  <h2>Backup</h2><p class="mute">The record is kept only in this browser. Clearing its site data deletes it, so download a copy now and then.</p>
+  <div class="foot"><button data-a="dl" ${R.length?'':'disabled'}>Download backup</button><button data-a="up">Restore backup</button></div>${recErr?`<p class="err" role="alert">${esc(recErr)}</p>`:''}<input type="file" id="file" accept=".json,application/json" hidden>`}
 function drawSetup(){
   form??=JSON.parse(JSON.stringify({players:S.players,mine:S.mine,start:S.start}));
   $('#setup').innerHTML=`<h1>${editing?'Edit players':'Commander damage tracker'}</h1><p class="mute">${editing?'Changes keep the current game.':'Who are you playing against? Add up to four players.'}</p>
-  <form id="sf">${form.players.map((p,i)=>`<div class="pl"><label for="n${i}"><b>Player ${i+1}</b></label><input type="text" id="n${i}" data-i="${i}" maxlength="24" autocomplete="off" value="${esc(p.name)}"><label class="ck"><input type="checkbox" id="w${i}" data-i="${i}" ${p.two?'checked':''}>Has two commanders</label></div>`).join('')}
+  ${editing?'':undoBox()+`<div class="foot"><button data-a="rec">Vengeance list and past games</button></div>`}<datalist id="known">${ranking().map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist>
+  <form id="sf">${form.players.map((p,i)=>`<div class="pl"><label for="n${i}"><b>Player ${i+1}</b></label><input type="text" id="n${i}" data-i="${i}" maxlength="24" autocomplete="off" list="known" value="${esc(p.name)}"><label class="ck"><input type="checkbox" id="w${i}" data-i="${i}" ${p.two?'checked':''}>Has two commanders</label></div>`).join('')}
   <div class="pl"><b>Me</b><label class="ck"><input type="checkbox" id="mine" ${form.mine?'checked':''}>I have two commanders</label></div>
   <b>Starting life</b><div class="seg">${[20,25,30,40].map(n=>`<button type="button" id="s${n}" data-a="start" data-n="${n}" aria-pressed="${form.start===n}">${n}</button>`).join('')}</div>
   <div class="btns"><button class="go">${editing?'Save changes':'Start game'}</button>${editing?'<button type="button" data-a="cancel">Cancel</button>':''}</div>${formErr?`<p class="err" role="alert">${esc(formErr)}</p>`:''}</form>`}
 
 const addTok=(p,t,n)=>{push({k:'tok',p,n,name:t});say(p,n>0?`Added ${n} × ${t}`:`Removed 1 × ${t}`)};
 const addItem=(p,t)=>{if(open.w==='tok')addTok(p,t,draft.q);else{push({k:'note',p,name:t});say(p,'Added: '+t)}open=null;draft={q:1,t:''}};
+let savedId=null;
+function reset(){S.ev=[];S.on=false;sure=false;ending=null;open=null;burst=note=null;picking=false;form=null;scrollTo(0,0)}
 const act={
   bump:d=>bump(d.k,+d.p,+d.c,+d.n),
   open(d){const p=+d.p;if(d.w==='tax'&&!twoMine())return act.tax({p,c:0});open=open?.p===p&&open.w===d.w?null:{p,w:d.w};draft={q:1,t:''}},
@@ -167,11 +212,28 @@ const act={
   del(d){S.ev=S.ev.filter(e=>e.id!==+d.id);burst=null},
   edit(){editing=true;form=null;formErr='';scrollTo(0,0)},
   cancel(){editing=false;form=null;formErr=''},
-  new(){sure=true},newno(){sure=false},
-  newyes(){S.ev=[];S.on=false;sure=false;open=null;burst=note=null;picking=false;form=null;scrollTo(0,0)},
+  new(){sure=!sure;ending=null},newno(){sure=false},
+  newyes(){last=JSON.stringify(S);msg='Game wiped.';reset()},
+  end(){sure=false;recErr='';if(ending){ending=null;return}
+    const out=reasons().length>0,k=out?[0,1,2,3].find(p=>sum('cmd',p,0)>=21||sum('cmd',p,1)>=21)??S.ev.findLast(e=>e.p>=0&&e.n>0&&['cmd','dmg','poi'].includes(e.k))?.p??-2:-2;
+    ending={winner:null,killer:k}},
+  endno(){ending=null;recErr=''},
+  choose(d){ending[d.f]=+d.v;recErr=''},
+  endyes(){if(ending.winner==null){recErr='Pick who won first.';return}
+    const w=ending.winner,k=w===-1?-2:ending.killer,g={id:Date.now(),start:S.start,life:life(),won:w===-1,winner:w>=0?nm(w):'',killer:k>=0?nm(k):'',
+      players:live().map(p=>({name:nm(p),cmd:sum('cmd',p),dmg:sum('dmg',p),poi:sum('poi',p),tax:sum('tax',p),tok:S.ev.reduce((a,e)=>a+(e.k==='tok'&&e.p===p&&e.n>0?e.n:0),0),fx:S.ev.filter(e=>e.k==='note'&&e.p===p).length}))};
+    if(!writeRec([...readRec(),g])){recErr="This browser wouldn't save the game, so it is still open here.";return}
+    last=JSON.stringify(S);savedId=g.id;msg='Game saved to past games.';reset();view='rec';navigator.storage?.persist?.().catch(()=>{})},
+  back2(){if(savedId)writeRec(readRec().filter(g=>g.id!==savedId));S=JSON.parse(last);last=savedId=null;msg='';view='';form=null},
+  rec(){view='rec';recErr='';scrollTo(0,0)},
+  close(){view='';msg='';last=savedId=delId=null;recErr='';scrollTo(0,0)},
+  ask(d){delId=+d.id||null},
+  delrec(d){writeRec(readRec().filter(g=>g.id!==+d.id));if(savedId===+d.id){last=savedId=null}msg='';delId=null},
+  dl(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(readRec(),null,1)],{type:'application/json'}));const t=new Date();a.download=`commander-games-${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)},
+  up(){$('#file').click()},
   start(d){form.start=+d.n}
 };
-document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;act[b.dataset.a](b.dataset);draw();if(b.dataset.a==='open'&&open)document.querySelector('.pan')?.scrollIntoView({block:'nearest'})});
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;act[b.dataset.a](b.dataset);if(b.dataset.a==='up')return;draw();if(b.dataset.a==='open'&&open)document.querySelector('.pan')?.scrollIntoView({block:'nearest'})});
 document.addEventListener('input',ev=>{const t=ev.target;if(t.id==='txt')draft.t=t.value;else if(t.id==='mine')form.mine=t.checked;else if(t.dataset.i)form.players[t.dataset.i][t.type==='checkbox'?'two':'name']=t.type==='checkbox'?t.checked:t.value});
 document.addEventListener('submit',ev=>{ev.preventDefault();
   if(ev.target.id==='sf'){
@@ -179,12 +241,17 @@ document.addEventListener('submit',ev=>{ev.preventDefault();
     const gone=form.players.findIndex((p,i)=>!p.name&&S.ev.some(e=>e.p===i));
     if(!form.players.some(p=>p.name))formErr='Add at least one player name.';
     else if(gone>=0)formErr=`${S.players[gone].name} has entries in this game, so Player ${gone+1} needs a name.`;
-    else{Object.assign(S,form);S.on=true;editing=false;form=null;scrollTo(0,0);awake()}
+    else{Object.assign(S,form);S.on=true;editing=false;form=null;msg='';last=savedId=null;scrollTo(0,0);awake()}
   }else{const t=draft.t.trim();if(!t){$('#txt').focus();return}addItem(+ev.target.dataset.p,t)}
   draw()});
+document.addEventListener('change',async ev=>{if(ev.target.id!=='file')return;const f=ev.target.files[0];if(!f)return;recErr='';
+  try{const a=clean(JSON.parse(await f.text())),old=readRec(),have=new Set(old.map(g=>g.id)),add=a.filter(g=>!have.has(g.id));
+    if(!a.length)recErr='That file has no saved games in it.';else if(!writeRec([...old,...add]))recErr="This browser wouldn't save the backup.";else{last=savedId=null;msg=add.length?`Restored ${times(add.length,'game')}.`:'Those games are already here.';scrollTo(0,0)}
+  }catch(e){recErr="That file isn't a backup from this page."}draw()});
 // keep the phone screen on during a game, where the browser allows it
 let lock=null;async function awake(){try{if(S.on&&(!lock||lock.released)&&document.visibilityState==='visible')lock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',awake);document.addEventListener('click',awake);
+if(S.on&&S.ev.length){say(-1,'Picked up your saved game');timer&&clearTimeout(timer);timer=setTimeout(()=>{note=null;draw()},6000)}
 draw();
 }
 </script></body></html>
